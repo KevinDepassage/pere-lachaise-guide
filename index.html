@@ -68,6 +68,9 @@ select.btn{padding-right:28px}
 .chips.cent .chip{font-variant-numeric:tabular-nums}
 .listhead{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.85rem;color:var(--muted);padding:2px 0 8px}
 #carreSel{border:1px solid var(--accent);color:var(--accent);font-weight:600}
+#btnMark{border-color:var(--gilt)}
+.meta .mine{color:var(--gilt);font-weight:700}
+.links button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
 .listhead select{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:5px 8px;font-size:.85rem}
 ol.list{list-style:none;margin:0;padding:0 0 28px;display:grid;gap:8px}
 .card{width:100%;text-align:left;display:grid;grid-template-columns:52px 1fr auto;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
@@ -186,6 +189,8 @@ ol.steps .dd{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.85r
         <button id="btnGps" class="btn primary" type="button">Activer le GPS</button>
         <select id="gateSel" class="btn" aria-label="Porte d'entrée de départ"><option value="">Partir d'une porte…</option></select>
         <button id="btnPoint" class="btn" type="button">Pointer sur le plan</button>
+        <button id="btnMark" class="btn" type="button">＋ Enregistrer cet emplacement</button>
+        <button id="btnMarksShare" class="btn ghost" type="button" hidden>Partager mes repères</button>
       </div>
       <div id="gpsNotice" class="notice" hidden></div>
     </div>
@@ -341,8 +346,9 @@ const zoneOf = t => EN && t.zone ? (ZONE_EN[t.zone] || t.zone.replace(/^Carré/,
 const UNIT = () => MODE === "carres" ? {cap:"Carré", att:"atteint", du:"du carré", le:"le carré", tag:"carré", en:"plot", En:"Plot"} : {cap:"Division", att:"atteinte", du:"de la division", le:"la division", tag:"division", en:"division", En:"Division"};
 const divSpoken = t => t.zs ? t.zs : MODE === "interieur" ? (EN ? ZS_EN[t.zone] || t.zone : ZS[t.zone] || t.zone) : MODE === "carres" && t.zone ? (EN ? "in " + zoneOf(t).toLowerCase() : "au " + t.zone.toLowerCase())
   : !t.div ? L("division non renseignée", "division unknown") : (t.est ? L("probablement la division ", "probably division ") : L("division ", "division ")) + t.div;
-const placeLabel = t => MODE === "interieur" ? zoneOf(t) : MODE === "carres" && t.zone ? zoneOf(t) : t.div ? "Division " + divTxt(t) : L("Division non renseignée", "Division unknown");
+const placeLabel = t => t.mine ? (t.zone ? zoneOf(t) : L("Mon repère", "My marker")) : MODE === "interieur" ? zoneOf(t) : MODE === "carres" && t.zone ? zoneOf(t) : t.div ? "Division " + divTxt(t) : L("Division non renseignée", "Division unknown");
 function plaque(t){
+  if (t.mine) return `<small>${L("REPÈRE", "MARK")}</small>★`;
   if (MODE === "interieur"){ const z = t.zone || ""; const big = /nord/i.test(z) ? "N" : /sud/i.test(z) ? "S" : /crypte/i.test(z) ? "−1" : "✚";
     return `<small>${esc((zoneOf(t) || "").split(" ")[0].toUpperCase())}</small>${big}`; }
   return `<small>${MODE === "carres" ? L("CARRÉ", "PLOT") : "DIV."}</small>${esc(MODE === "carres" && !t.div ? "?" : divTxt(t))}`;
@@ -468,6 +474,8 @@ const locN = v => v.toLocaleString(EN ? "en-GB" : "fr-FR");
 function buildFilters(){
   const cats = [["all", L("Toutes", "All")], ...CATS.filter(([k]) => T.some(t => t.c.includes(k)) || XT.some(t => t.c.includes(k))).map(([k, l]) => [k, EN ? CATS_EN[k] || l : l])];
   if (XT.length) cats.push(["osm", `${L("Base complète", "Full database")} · ${locN(XT.length)}`]);
+  if (MT.length) cats.splice(1, 0, ["mine", `★ ${L("Mes repères", "My markers")} · ${MT.length}`]);
+  $("#btnMarksShare").hidden = !MT.length;
   if (!cats.some(([k]) => k === st.cat)) st.cat = "all";
   $("#cats").innerHTML = cats.map(([k,l]) => `<button class="chip" type="button" data-cat="${k}" aria-pressed="${k === st.cat}">${esc(l)}</button>`).join("");
   const present = new Set(T.concat(XT).map(centOf).filter(Boolean));
@@ -477,12 +485,12 @@ function buildFilters(){
 }
 const fold = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const LIM = 150;
-const byId = id => T.find(t => String(t.id) === String(id)) || XT.find(t => t.id === id);
+const byId = id => T.find(t => String(t.id) === String(id)) || XT.find(t => t.id === id) || MT.find(t => t.id === id);
 function filtered(){
   const q = fold(st.q.trim()), words = q.split(/\s+/).filter(Boolean);
   const match = t => !words.length || (t._f || (t._f = fold(`${t.n} ${t.s} ${t.se || ""} div ${t.div} division ${t.div} ${t.zone || ""}`)), words.every(w => t._f.includes(w)));
-  const pool = st.cat === "osm" ? XT : (q.length >= 2 || (st.cat !== "all" && st.cat !== "top") ? T.concat(XT) : T);
-  let r = pool.filter(t => (st.cat === "all" || st.cat === "osm" || t.c.includes(st.cat)) && (st.cent === "all" || centOf(t) === st.cent) && match(t));
+  const pool = st.cat === "mine" ? MT : st.cat === "osm" ? XT : MT.concat(q.length >= 2 || (st.cat !== "all" && st.cat !== "top") ? T.concat(XT) : T);
+  let r = pool.filter(t => (st.cat === "all" || st.cat === "osm" || st.cat === "mine" || t.c.includes(st.cat) || (t.mine && st.cat === "top")) && (st.cent === "all" || centOf(t) === st.cent) && match(t));
   const P = st.pos;
   if (st.sort === "near" && P) r = r.map(t => [hasXY(t) ? dist(P,t) : 1e9, t]).sort((a,b) => a[0]-b[0]).map(x => x[1]);
   else if (st.sort === "az") r = [...r].sort((a,b) => a.n.localeCompare(b.n, "fr"));
@@ -498,7 +506,7 @@ function renderList(){
     return `<li><button class="card" type="button" data-id="${t.id}">
       <span class="plaque">${plaque(t)}</span>
       <span><span class="nm">${esc(t.n)}</span><span class="ds">${esc(sOf(t))}</span>
-      <span class="meta">${dd}${dates(t) ? `<span>${dates(t)}</span>` : ""}${t.ap ? `<span class="tag">≈ ${EN ? UNIT().en : UNIT().tag}</span>` : ""}${t.x ? `<span class="tag">${t.x === "Wikidata" ? "Wikidata" : "OSM"}</span>` : ""}${visited.has(t.id) ? `<span class="seen">${L("✓ visitée", "✓ visited")}</span>` : ""}</span></span>
+      <span class="meta">${dd}${dates(t) ? `<span>${dates(t)}</span>` : ""}${t.ap ? `<span class="tag">≈ ${EN ? UNIT().en : UNIT().tag}</span>` : ""}${t.x ? `<span class="tag">${t.x === "Wikidata" ? "Wikidata" : "OSM"}</span>` : ""}${t.mine ? `<span class="mine">${L("★ mon repère", "★ my marker")}</span>` : ""}${visited.has(t.id) ? `<span class="seen">${L("✓ visitée", "✓ visited")}</span>` : ""}</span></span>
       <span class="go" aria-hidden="true">›</span></button></li>`; }).join("") ||
     `<li class="postext">${L("Aucune sépulture ne correspond. Élargir la catégorie ou le siècle", "No grave matches. Widen the category or century")}${XT.length ? "" : extBusy[CEM.id] ? L(" (la base complète est en cours de chargement)", " (full database loading)") : ""}.</li>`;
   const mb = $("#more"); mb.hidden = all.length <= lim; mb.textContent = L(`Afficher plus (${locN(all.length - lim)} restants)`, `Show more (${locN(all.length - lim)} left)`);
@@ -528,7 +536,7 @@ function setCemetery(id, silent){
   if (st.target) closeGuide();
   CEM = c; T = c.tombs; GATES = c.gates; LAT0 = c.lat0; LON0 = c.lon0; KX = 111320*Math.cos(rad(LAT0));
   MODE = c.mode || "gps"; SCALE = MODE === "interieur" ? 6 : 1;
-  EXT = null; XT = []; WT = []; OT = []; GR = null; st.route = null; st.lim = LIM;
+  EXT = null; XT = []; WT = []; OT = []; GR = null; st.route = null; st.lim = LIM; loadMarks();
   showMaps();
   computeGeom(); st.cat = "all"; st.cent = "all"; st.q = ""; $("#q").value = "";
   if (st.pos && st.pos.src !== "gps"){ st.pos = null; renderPos(); }
@@ -553,6 +561,7 @@ function drawMap(svg, opts = {}){
       const pt = i => { const [x, y] = toXY({lat:GR.N[i][0], lon:GR.N[i][1]}); return x.toFixed(1) + "," + y.toFixed(1); };
       b += GR.ways.map(w => `<polyline class="mway${w.n ? " named" : ""}" points="${w.r.map(pt).join(" ")}"/>`).join("");
     }
+    if (MT.length) b += MT.map(t => { const [x, y] = toXY(t); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${f(5)}" fill="var(--gilt)" stroke="#fff" stroke-width="${f(1.5)}"/>`; }).join("");
     if (XT.length && XT.length < 12000) b += XT.filter(hasXY).map(t => { const [x, y] = toXY(t); return `<circle class="mext" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${f(t.ap ? 2 : 3)}"/>`; }).join("");
     drawMap.cache = {v:GEOMV, kb, s:b}; }
   s += drawMap.cache.s;
@@ -1307,6 +1316,8 @@ function openGuide(t){
   $("#gLinks").innerHTML = `<a href="https://www.google.com/maps/dir/?api=1&destination=${ll}&travelmode=walking" target="_blank" rel="noopener">${L("Navigation Google Maps", "Google Maps directions")}</a>
     <a href="https://maps.apple.com/?daddr=${ll}&dirflg=w" target="_blank" rel="noopener">${L("Plans (Apple)", "Apple Maps")}</a>
     ${wp ? `<a data-wp href="${esc(wp)}" target="_blank" rel="noopener">${L("Article Wikipédia", "Wikipedia article")}</a>` : t.x === "Wikidata" ? `<a href="https://www.wikidata.org/wiki/${t.wd || t.wg}" target="_blank" rel="noopener">${L("Fiche Wikidata", "Wikidata entry")}</a>` : t.x ? `<a href="https://www.openstreetmap.org/${{n:"node",w:"way",r:"relation"}[t.id[1]]}/${t.id.slice(2)}" target="_blank" rel="noopener">${L("Fiche OpenStreetMap", "OpenStreetMap entry")}</a>` : `<a href="https://${EN ? "en" : "fr"}.wikipedia.org/w/index.php?search=${encodeURIComponent(t.n)}" target="_blank" rel="noopener" data-wsearch>${L("Wikipédia", "Wikipedia")}</a>`}`;
+  if (t.mine) $("#gLinks").querySelectorAll("a[href*='wikipedia']").forEach(a => a.remove());
+  if (t.mine) $("#gLinks").insertAdjacentHTML("beforeend", `<button type="button" data-mshare="${t.id}">${L("Partager ce repère", "Share this marker")}</button><button type="button" data-mren="${t.id}">${L("Renommer", "Rename")}</button><button type="button" data-mdel="${t.id}">${L("Supprimer ce repère", "Delete this marker")}</button>`);
   st.tap = false; $("#gPoint").setAttribute("aria-pressed", "false");
   const ds = divSpoken(t);
   const intro = EN ? `${ci >= 0 ? `Stop ${ci + 1} of ${st.circ.ids.length} on the ${cn} tour. ` : ""}${t.n}, ${sOf(t)}${dates(t) ? ", " + dates(t).replace(" – ", " to ") : ""}. ${cap1(ds)}.${t.ap ? ` Exact location not published: guidance to the centre of the ${UNIT().en}.` : ""}`
@@ -1319,6 +1330,66 @@ function openGuide(t){
   update(false);
 }
 function closeGuide(){ $("#guide").classList.remove("open"); document.body.style.overflow = ""; st.target = null; st.route = null; try { speechSynthesis.cancel(); } catch(e) {} }
+
+
+/* ---------- Mes repères : emplacements enregistrés sur place (stockés sur l'appareil) ---------- */
+let MT = [];
+const MK = "pl-marks";
+function marksAll(){ try { return JSON.parse(localStorage.getItem(MK) || "{}") || {}; } catch(e) { return {}; } }
+function marksSave(all){ try { localStorage.setItem(MK, JSON.stringify(all)); } catch(e) { alert(L("Enregistrement impossible : stockage du navigateur indisponible (navigation privée ?).", "Cannot save: browser storage unavailable (private browsing?).")); } }
+function nearCarre(m){ if (!CEM.carres) return null; let best = null, bd = 1e9; for (const c of CEM.carres){ const d = dist(m, c); if (d < bd){ bd = d; best = c; } } return best && bd < 120 ? best.c : null; }
+function markToTomb(m){ const nc = nearCarre(m), when = new Date(m.at), wd = when.toLocaleDateString(EN ? "en-GB" : "fr-FR");
+  return {id: m.id, mine: true, n: m.n, s: L("repère enregistré sur place", "marker saved on site"), se: "marker saved on site", b: "", d: "", c: [], lat: m.lat, lon: m.lon,
+    div: nc || "", zone: nc ? "Carré " + nc : "", zs: nc ? `${L("repère personnel, vers le carré", "personal marker, near plot")} ${nc}` : L("repère personnel", "personal marker"),
+    ar: Math.max(8, Math.min(20, Math.round((m.acc || 10) + 3))), w: L("Le repère", "The marker"), jq: L("jusqu'au repère", "to the marker"),
+    note: (m.note ? m.note + " · " : "") + L(`Enregistré le ${wd}, précision ± ${Math.round(m.acc || 0)} m.`, `Saved on ${wd}, accuracy ± ${Math.round(m.acc || 0)} m.`)}; }
+function loadMarks(){ MT = (marksAll()[CEM.id] || []).map(markToTomb); }
+function sampleGps(ms){ return new Promise((ok, ko) => {
+  if (!("geolocation" in navigator)) return ko(new Error("nogeo"));
+  const fx = []; let wid = null, tm = null;
+  const done = () => { if (wid != null) navigator.geolocation.clearWatch(wid); clearTimeout(tm);
+    if (!fx.length) return ko(new Error("nofix"));
+    const best = Math.min(...fx.map(f => f.acc)), use = fx.filter(f => f.acc <= best * 2 + 3);
+    let W = 0, la = 0, lo = 0; use.forEach(f => { const w = 1 / (f.acc * f.acc); W += w; la += f.lat * w; lo += f.lon * w; });
+    ok({lat: la / W, lon: lo / W, acc: Math.max(best / Math.sqrt(use.length), 3), n: use.length}); };
+  wid = navigator.geolocation.watchPosition(p => { const c = p.coords; fx.push({lat: c.latitude, lon: c.longitude, acc: c.accuracy || 50});
+    $("#btnMark").textContent = L(`Mesure… ${fx.length} point${fx.length > 1 ? "s" : ""}, ± ${Math.round(c.accuracy)} m`, `Measuring… ${fx.length} fix${fx.length > 1 ? "es" : ""}, ± ${Math.round(c.accuracy)} m`);
+    if (fx.length >= 6 && c.accuracy <= 6) done(); }, e => { if (e.code === 1){ fx.length = 0; done(); } }, {enableHighAccuracy: true, maximumAge: 0, timeout: ms});
+  tm = setTimeout(done, ms); }); }
+async function recordMark(){
+  unlockAudio(); const btn = $("#btnMark"); if (btn.disabled) return; btn.disabled = true;
+  let p = null;
+  try { p = await sampleGps(12000); }
+  catch(e){ if (st.pos && st.pos.src !== "gps") p = {lat: st.pos.lat, lon: st.pos.lon, acc: st.pos.acc || 15}; else if (st.pos) p = {lat: st.pos.lat, lon: st.pos.lon, acc: st.pos.acc || 20}; }
+  btn.disabled = false; btn.textContent = L("＋ Enregistrer cet emplacement", "＋ Save this spot");
+  if (!p){ alert(L("Position introuvable : activer le GPS (ou pointer sa position sur le plan), puis recommencer.", "No position: turn on GPS (or tap your position on the map), then try again.")); return; }
+  const nc = nearCarre(p), hh = new Date().toLocaleTimeString("fr-FR", {hour: "2-digit", minute: "2-digit"});
+  const n = prompt(L(`Position enregistrée (± ${Math.round(p.acc)} m${nc ? ", vers le carré " + nc : ""}).\nNom du repère :`, `Position captured (± ${Math.round(p.acc)} m${nc ? ", near plot " + nc : ""}).\nMarker name:`), L("Repère ", "Marker ") + hh);
+  if (n === null) return;
+  const note = prompt(L("Note facultative (texte de l'épitaphe, nom sur la tombe…) :", "Optional note (epitaph text, name on the grave…):"), "") || "";
+  const all = marksAll(), list = all[CEM.id] || [];
+  const m = {id: "m-" + Date.now().toString(36), n: n.trim() || L("Repère ", "Marker ") + hh, note: note.trim(), lat: +p.lat.toFixed(7), lon: +p.lon.toFixed(7), acc: Math.round(p.acc * 10) / 10, at: Date.now()};
+  list.push(m); all[CEM.id] = list; marksSave(all); loadMarks();
+  st.cat = "mine"; buildFilters(); renderList(); say(L(`Repère ${m.n} enregistré.`, `Marker ${m.n} saved.`));
+}
+const markLine = m => `${m.n}${m.note ? " — " + m.note : ""}\n${m.lat}, ${m.lon} (± ${Math.round(m.acc)} m)\nhttps://www.google.com/maps/search/?api=1&query=${m.lat},${m.lon}`;
+async function shareText(title, text){
+  try { if (navigator.share){ await navigator.share({title, text}); return; } } catch(e){ if (e && e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(text); alert(L("Copié dans le presse-papiers.", "Copied to clipboard.")); } catch(e){ prompt(L("Copier le texte :", "Copy the text:"), text); }
+}
+function shareMarks(ids){ const list = (marksAll()[CEM.id] || []).filter(m => !ids || ids.includes(m.id)); if (!list.length) return;
+  shareText(L("Repères – ", "Markers – ") + cemName(CEM), `${cemName(CEM)}\n\n` + list.map(markLine).join("\n\n")); }
+$("#btnMark").addEventListener("click", recordMark);
+$("#btnMarksShare").addEventListener("click", () => shareMarks(null));
+$("#gLinks").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return;
+  const all = marksAll(), list = all[CEM.id] || [];
+  if (b.dataset.mshare) shareMarks([b.dataset.mshare]);
+  else if (b.dataset.mren){ const m = list.find(x => x.id === b.dataset.mren); if (!m) return; const n = prompt(L("Nouveau nom :", "New name:"), m.n); if (n === null) return;
+    const note = prompt(L("Note :", "Note:"), m.note || ""); m.n = n.trim() || m.n; if (note !== null) m.note = note.trim(); marksSave(all); loadMarks(); buildFilters(); renderList();
+    const t = byId(m.id); if (t){ $("#gName").textContent = t.n; $("#gNote").textContent = t.note; $("#gNote").hidden = false; } }
+  else if (b.dataset.mdel){ if (!confirm(L("Supprimer ce repère ?", "Delete this marker?"))) return; all[CEM.id] = list.filter(x => x.id !== b.dataset.mdel); marksSave(all); loadMarks();
+    if (!MT.length && st.cat === "mine") st.cat = "all"; buildFilters(); renderList(); closeGuide(); }
+});
 
 /* ---------- Événements ---------- */
 $("#btnGps").addEventListener("click", startGps);
@@ -1371,7 +1442,7 @@ $("#cems").innerHTML = CEMS.map(c => `<button type="button" data-cem="${c.id}" a
 $("#cems").addEventListener("click", e => { const b = e.target.closest("[data-cem]"); if (b) setCemetery(b.dataset.cem); });
 let savedCem = "pl"; try { savedCem = localStorage.getItem("pl-cem") || "pl"; } catch(e) {}
 /* ---------- Bascule de langue ---------- */
-const UI = [["#subA","Visite guidée à la voix, tombe par tombe","Voice-guided visit, grave by grave"], ["#subB","sépultures et mémoriaux","graves and memorials"],
+const UI = [["#btnMark","＋ Enregistrer cet emplacement","＋ Save this spot"], ["#btnMarksShare","Partager mes repères","Share my markers"], ["#subA","Visite guidée à la voix, tombe par tombe","Voice-guided visit, grave by grave"], ["#subB","sépultures et mémoriaux","graves and memorials"],
   ["#btnPoint","Pointer sur le plan","Tap on the map"], ["#q","Rechercher un nom, un métier, une division…","Search a name, an occupation, a division…","placeholder"],
   ["#btnCirc","Circuits thématiques","Themed tours"], ["#sortLbl","Tri","Sort"], ["#sort option[value=top]","Incontournables","Must-sees"],
   ["#sort option[value=near]","Les plus proches","Nearest"], ["#sort option[value=div]","Par division","By division"],
