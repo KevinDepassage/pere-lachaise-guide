@@ -28,6 +28,10 @@ python3 outils/maj_donnees.py --portes mm   # entrées trouvées dans OSM (pour 
 
 Le script interroge l'API OpenStreetMap et Wikidata (sans dépendance externe) et régénère `osm-<id>.json` et `tombes-<id>.json`. La liste éditoriale (`DATA` dans `index.html`) n'est pas modifiée ; les fiches qui y figurent déjà sont écartées des fichiers produits. Wikidata limite parfois le débit : le script espace ses requêtes et patiente si besoin.
 
+## Louyat (Limoges)
+
+Les 96 carrés sont géolocalisés d'après le plan de la Ville affiché aux entrées (2012), calé par similitude sur deux points connus (panneau de l'entrée avenue du Général-Leclerc, position GPS d'une photo de Bertrand Beyern ; carré 58, TracesOfWar) et vérifié par superposition avec l'enceinte et les allées OpenStreetMap. Précision estimée : 30 à 50 m. Menu « Aller au carré » et zones « Ancien cimetière » et « Carrés les plus récents ».
+
 ## Données
 
 Positions © contributeurs OpenStreetMap (ODbL), base SuperLachaise ; descriptions, dates et liens : Wikidata (CC0) ; photos : Wikimedia Commons (licence propre à chaque photo) ; résumés : Wikipédia (CC BY-SA 4.0) ; coordonnées des portes du Père-Lachaise : paris.fr.
