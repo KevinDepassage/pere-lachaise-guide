@@ -143,6 +143,9 @@ footer a{color:inherit}
 .mroute{fill:none;stroke:var(--accent);stroke-width:calc(11px * var(--k,1));stroke-linecap:round;stroke-linejoin:round;opacity:.9}
 .mroute.pre{stroke-dasharray:calc(16px * var(--k,1)) calc(14px * var(--k,1));opacity:.6}
 .hrow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.hbtns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+#btnStyle{letter-spacing:0;text-transform:none}
+#btnStyle[aria-pressed="true"]{border-color:var(--gilt);color:var(--gilt);background:var(--surface)}
 .langbtn{min-height:34px;padding:4px 10px;font-size:.8rem;letter-spacing:.06em}
 .extinfo{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;color:var(--muted);margin:6px 0 0}
 .extinfo button{border:0;background:none;color:var(--accent);font-weight:600;font-size:.8rem;padding:2px 0;text-decoration:underline}
@@ -178,7 +181,7 @@ ol.steps .dd{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.85r
 <div class="wrap">
   <header class="top">
     <div>
-      <div class="hrow"><h1 id="cemName">Père-Lachaise</h1><button id="btnLang" class="btn ghost langbtn" type="button" aria-label="English version" lang="en">EN</button></div>
+      <div class="hrow"><h1 id="cemName">Père-Lachaise</h1><span class="hbtns"><button id="btnStyle" class="btn ghost langbtn" type="button" aria-pressed="false" title="Carnet d'explorateur">🧭 Explorateur</button><button id="btnLang" class="btn ghost langbtn" type="button" aria-label="English version" lang="en">EN</button></span></div>
       <div id="cems" class="seg" role="group" aria-label="Cimetière"></div>
       <p class="sub"><span id="subA">Visite guidée à la voix, tombe par tombe</span> · <span id="count"></span> <span id="subB">sépultures et mémoriaux</span></p>
       <p id="extInfo" class="extinfo" aria-live="polite" hidden></p>
@@ -371,7 +374,8 @@ if ("speechSynthesis" in window){ pickVoice(); speechSynthesis.onvoiceschanged =
 function say(text, interrupt = true){
   if (st.muted || !("speechSynthesis" in window) || !text) return;
   try { if (interrupt) speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text); u.lang = EN ? "en-GB" : "fr-FR"; if (st.voice) u.voice = st.voice; u.rate = 0.98;
+    if (st.explo) text = exploTxt(text);
+    const u = new SpeechSynthesisUtterance(text); u.lang = EN ? "en-GB" : "fr-FR"; if (st.voice) u.voice = st.voice; u.rate = st.explo ? 1.04 : 0.98; if (st.explo) u.pitch = 1.12;
     speechSynthesis.speak(u); } catch(e) {}
 }
 
@@ -993,6 +997,7 @@ function routeState(P, tg, outside, gate){
       const R2 = buildRoute(P, tg); st.g.offCount = 0;
       if (R2){ R = st.route = R2; st.g.lastS = null; st.g.rerouted = true; pr = onRoute(R, P); } }
   } else st.g.offCount = 0;
+  if (!pr) return null;
   st.g.lastS = pr.s;
   const m = R.man.find(x => x.kind !== "start" && x.at > pr.s + 2) || null;
   const st0 = R.man[0] && R.man[0].kind === "start" && pr.s < R.man[0].at + 15 ? R.man[0] : null;
@@ -1098,7 +1103,7 @@ function update(userAction){
   if (!k){ $("#gDist").textContent = "—"; $("#gInstr").textContent = L("Définir une position : GPS, porte d'entrée ou pointage sur le plan.", "Set a position: GPS, entrance gate or tap on the map."); $("#gMarks").textContent = "—"; return; }
   const lm = k.outside || MODE !== "gps" ? [] : landmarks(st.pos, tg);
   if (k.indoor){ $("#gMarks").textContent = (EN ? "" : tg.route) || "—"; renderSteps(k); renderNear(k);
-    if (k.arrived){ if (!g.arrived){ g.arrived = true; visited.add(tg.id); saveVisited(); renderList(); $("#arrived").classList.add("show"); $("#arrTxt").textContent = arrivalSpeech(tg); showNext(); say(arrivalSpeech(tg)); } return; }
+    if (k.arrived){ if (!g.arrived){ g.arrived = true; visited.add(tg.id); saveVisited(); renderList(); $("#arrived").classList.add("show"); $("#arrTxt").textContent = arrivalSpeech(tg); showNext(); say(exploArr() + arrivalSpeech(tg)); } return; }
     g.arrived = false; $("#arrived").classList.remove("show");
     if (userAction || !g.saidRoute){ g.saidRoute = true; say(indoorText(k, true)); g.lastAt = Date.now(); } return; }
   if (k.onsite){ $("#gMarks").textContent = (EN ? "" : tg.route) || "—"; renderSteps(k); renderNear(k);
@@ -1113,7 +1118,7 @@ function update(userAction){
   if (k.arrived){
     if (!g.arrived){ g.arrived = true; visited.add(tg.id); saveVisited(); renderList();
       $("#arrived").classList.add("show"); $("#arrTxt").textContent = tg.ap ? arrivalSpeech(tg) : `${tg.n} · ${divSpoken(tg)}. ${tg.find ? L("Pour la repérer : ", "How to find it (in French): ") + tg.find + " " : ""}${tg.note || sOf(tg) + "."}`;
-      showNext(); say(arrivalSpeech(tg)); if (navigator.vibrate) try { navigator.vibrate([120,80,120]); } catch(e) {} }
+      showNext(); say(exploArr() + arrivalSpeech(tg)); if (navigator.vibrate) try { navigator.vibrate([120,80,120]); } catch(e) {} }
     return;
   }
   const now = Date.now(), since = now - g.lastAt, cat = relCat(k.rel);
@@ -1322,11 +1327,11 @@ function openGuide(t){
   const ds = divSpoken(t);
   const intro = EN ? `${ci >= 0 ? `Stop ${ci + 1} of ${st.circ.ids.length} on the ${cn} tour. ` : ""}${t.n}, ${sOf(t)}${dates(t) ? ", " + dates(t).replace(" – ", " to ") : ""}. ${cap1(ds)}.${t.ap ? ` Exact location not published: guidance to the centre of the ${UNIT().en}.` : ""}`
     : `${ci >= 0 ? `Étape ${ci + 1} sur ${st.circ.ids.length} du circuit ${cn}. ` : ""}${t.n}, ${t.s}${dates(t) ? ", " + dates(t).replace(" – ", " - ") : ""}. ${cap1(ds)}.${t.ap ? ` Emplacement exact non publié : guidage jusqu'au centre ${UNIT().du}.` : ""}`;
-  if (!st.pos){ say(intro + (MODE === "gps" ? L(" Pour démarrer le guidage, activer le GPS, choisir une porte ou pointer sa position sur le plan.", " To start guidance, turn on GPS, choose a gate or tap your position on the map.") : " " + (EN ? "" : t.route || "") + L(" Pour être guidé jusqu'à l'entrée, activer le GPS.", " To be guided to the entrance, turn on GPS."))); update(false); return; }
+  if (!st.pos){ say(exploOpen() + intro + (MODE === "gps" ? L(" Pour démarrer le guidage, activer le GPS, choisir une porte ou pointer sa position sur le plan.", " To start guidance, turn on GPS, choose a gate or tap your position on the map.") : " " + (EN ? "" : t.route || "") + L(" Pour être guidé jusqu'à l'entrée, activer le GPS.", " To be guided to the entrance, turn on GPS."))); update(false); return; }
   const k = compute();
   if (k && k.arrived){ update(false); return; }
-  if (k && k.onsite){ st.g.saidRoute = true; say(intro + " " + routeSentence(k)); update(false); return; }
-  say(intro + " " + routeSentence(k)); st.g.lastAt = Date.now(); st.g.lastD = k.d; st.g.lastCat = relCat(k.rel); st.g.lastOutside = k.outside;
+  if (k && k.onsite){ st.g.saidRoute = true; say(exploOpen() + intro + " " + routeSentence(k)); update(false); return; }
+  say(exploOpen() + intro + " " + routeSentence(k)); st.g.lastAt = Date.now(); st.g.lastD = k.d; st.g.lastCat = relCat(k.rel); st.g.lastOutside = k.outside;
   update(false);
 }
 function closeGuide(){ $("#guide").classList.remove("open"); document.body.style.overflow = ""; st.target = null; st.route = null; try { speechSynthesis.cancel(); } catch(e) {} }
@@ -1391,6 +1396,45 @@ $("#gLinks").addEventListener("click", e => { const b = e.target.closest("button
     if (!MT.length && st.cat === "mine") st.cat = "all"; buildFilters(); renderList(); closeGuide(); }
 });
 
+
+/* ---------- Style « carnet d'explorateur » (voix uniquement ; textes à l'écran inchangés) ---------- */
+st.explo = false; try { st.explo = localStorage.getItem("pl-style") === "explo"; } catch(e) {}
+const pick = a => a[Math.floor(Math.random() * a.length)];
+let exploN = 0;
+const exploOpen = () => !st.explo ? "" : L(pick(["Nouvelle expédition ! Objectif : ", "Le carnet s'ouvre sur une nouvelle page. Objectif : ", "Sac au dos, l'aventure commence ! Objectif : ", "Cap sur une nouvelle découverte : "]),
+  pick(["New expedition! Objective: ", "A fresh page in the logbook. Objective: ", "Pack up, the adventure begins! Objective: "]));
+const exploArr = () => !st.explo ? "" : L(pick(["Terre en vue ! ", "Halte, objectif atteint ! ", "Fin de piste : le but de l'expédition est tout proche. ", "Victoire, la piste s'arrête ici ! "]),
+  pick(["Land ho! ", "Halt, objective reached! ", "End of the trail: the goal is close by. "]));
+function exploTxt(t){
+  if (EN){
+    t = t.replace(/\bheading (north|south|east|west|north-east|north-west|south-east|south-west)\b/g, "bearing $1")
+      .replace(/^Route recalculated\./, "Change of course! Route recalculated.").replace(/^Wrong way:/, "False trail!")
+      .replace(/^Turn around\./, "About turn, the expedition is off course.").replace(/Landmarks on the way:/g, "Landmarks for the logbook:")
+      .replace(/(\d+) minutes? on foot/g, "$1 minutes of trekking").replace(/^Marker (.+) saved\.$/, "Marker $1 entered in the explorer's logbook.")
+      .replace(/tour complete\. Well done!/, "expedition accomplished! One more page in the logbook.");
+    if (/^(Take|Follow|Join|Continue|In \d|Turn|Bear|Keep|Leave|Head)/.test(t) && (exploN++ % 2 === 0)) t = pick(["Forward march! ", "Logbook: ", "The expedition presses on: "]) + t;
+    return t;
+  }
+  t = t.replace(/\bvers le (nord-est|nord-ouest|sud-est|sud-ouest|nord|sud)\b/g, "cap au $1").replace(/\bvers l'(est|ouest)\b/g, "cap à l'$1")
+    .replace(/^Itinéraire recalculé\./, "Changement de cap ! Itinéraire recalculé.")
+    .replace(/^Mauvaise direction :/, "Fausse piste !").replace(/^La distance augmente\./, "Fausse piste : la distance augmente.")
+    .replace(/^Faire demi-tour\./, "Demi-tour, l'expédition fait fausse route.")
+    .replace(/Trajet de ([^.]+?) par les allées, environ (\d+) minutes? à pied/, "Expédition de $1 par les allées, environ $2 minutes de marche")
+    .replace(/Repères (en chemin|sur le trajet) :/g, "Repères pour le carnet de route :")
+    .replace(/Chercher le nom gravé sur les monuments proches\./, "Ouvrir l'œil et chercher le nom gravé sur les monuments proches.")
+    .replace(/parcourir (le carré|la division) en lisant les noms gravés/, "fouiller $1 en lisant les noms gravés, comme un vrai explorateur")
+    .replace(/^Repère (.+) enregistré\.$/, "Repère $1 consigné dans le carnet d'explorateur.")
+    .replace(/terminé\. Bravo !/, "accompli ! Une page de plus au carnet d'explorateur.")
+    .replace(/^Hors du cimetière\./, "Départ du camp de base, hors du cimetière.");
+  if (/^(Prendre|Suivre|Rejoindre|Continuer|Dans \d|Dans quelques|Tourner|Quitter|Obliquer|Garder|Légèrement|À droite|À gauche|Tout droit|Droit devant|Rejoindre le cœur)/.test(t) && (exploN++ % 2 === 0))
+    t = pick(["En avant ! ", "Carnet de route : ", "L'expédition continue : ", "Piste suivante : ", "Boussole en main : "]) + t;
+  return t;
+}
+function renderStyle(){ const b = $("#btnStyle"); b.setAttribute("aria-pressed", st.explo); b.textContent = st.explo ? L("🧭 Explorateur ✓", "🧭 Explorer ✓") : L("🧭 Explorateur", "🧭 Explorer"); }
+$("#btnStyle").addEventListener("click", () => { st.explo = !st.explo; try { localStorage.setItem("pl-style", st.explo ? "explo" : "classic"); } catch(e) {} renderStyle(); unlockAudio();
+  say(st.explo ? L("Carnet d'explorateur ouvert ! Le guidage prend des airs d'expédition. En avant !", "Explorer's logbook open! Guidance now sounds like an expedition. Forward!") : L("Retour au guidage classique.", "Back to classic guidance.")); });
+renderStyle();
+
 /* ---------- Événements ---------- */
 $("#btnGps").addEventListener("click", startGps);
 $("#gateSel").addEventListener("change", e => { const g = GATES.find(x => x.id === e.target.value); if (!g) return; unlockAudio();
@@ -1421,11 +1465,11 @@ addEventListener("online", () => { if (!EXT && extOn(CEM)) extFetch(CEM); });
 $("#gBack").addEventListener("click", closeGuide);
 $("#gRepeat").addEventListener("click", () => { unlockAudio(); const k = compute(); const t = st.target;
   if (!k) say(L("Aucune position. Activer le GPS, choisir une porte ou pointer sa position sur le plan.", "No position. Turn on GPS, choose a gate or tap your position on the map."));
-  else if (k.arrived) say(arrivalSpeech(t)); else { say(routeSentence(k)); st.g.lastAt = Date.now(); st.g.lastD = k.d; } });
+  else if (k.arrived) say(exploArr() + arrivalSpeech(t)); else { say(routeSentence(k)); st.g.lastAt = Date.now(); st.g.lastD = k.d; } });
 $("#gHere").addEventListener("click", () => { const t = st.target; unlockAudio();
   if (MODE === "interieur" && hasXY(t)){ stopGpsForManual(); setPos({lat:t.lat, lon:t.lon, acc:3, src:"map", label:() => L(`Devant : ${t.n}`, `At: ${t.n}`)}); return; }
   if (MODE !== "gps" || !hasXY(t)){ const g = st.g; g.arrived = true; visited.add(t.id); saveVisited(); renderList();
-    $("#arrived").classList.add("show"); $("#arrTxt").textContent = arrivalSpeech(t); say(arrivalSpeech(t)); showNext(); return; }
+    $("#arrived").classList.add("show"); $("#arrTxt").textContent = arrivalSpeech(t); say(exploArr() + arrivalSpeech(t)); showNext(); return; }
   stopGpsForManual(); setPos({lat:t.lat, lon:t.lon, acc:5, src:"map", label:() => L(`Devant la sépulture de ${t.n}`, `At the grave of ${t.n}`)}); });
 $("#gMute").addEventListener("click", e => { st.muted = !st.muted; e.currentTarget.setAttribute("aria-pressed", st.muted);
   e.currentTarget.textContent = st.muted ? L("Voix coupée", "Voice off") : L("Voix active", "Voice on"); if (st.muted) try { speechSynthesis.cancel(); } catch(_) {} });
@@ -1457,7 +1501,7 @@ function applyLang(en, quiet){
   try { localStorage.setItem("pl-lang", EN ? "en" : "fr"); } catch(e) {}
   UI.forEach(([sel, fr, enTxt, attr]) => document.querySelectorAll(sel).forEach(el => { if (attr) el.setAttribute(attr, EN ? enTxt : fr); else el.textContent = EN ? enTxt : fr; }));
   $("#btnLang").setAttribute("aria-label", EN ? "Version française" : "English version"); $("#btnLang").lang = EN ? "fr" : "en";
-  $("#gMute").textContent = st.muted ? L("Voix coupée", "Voice off") : L("Voix active", "Voice on");
+  $("#gMute").textContent = st.muted ? L("Voix coupée", "Voice off") : L("Voix active", "Voice on"); if (typeof renderStyle === "function") renderStyle();
   $("#mapCap").textContent = st.tap ? L("Toucher le plan pour indiquer sa position", "Tap the map to set your position") : L("Plan schématique · nord en haut", "Schematic map · north up");
   if (st.watchId == null) $("#btnGps").textContent = L("Activer le GPS", "Turn on GPS");
   document.querySelectorAll("#cems button").forEach(b => { const c = CEMS.find(x => x.id === b.dataset.cem); b.textContent = cemName(c); });
